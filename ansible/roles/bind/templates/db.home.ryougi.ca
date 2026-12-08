@@ -58,16 +58,30 @@ plex.home.ryougi.ca.          IN      A      192.168.28.10
 nexus.home.ryougi.ca.         IN      A      192.168.28.10
 st.kube.home.ryougi.ca.       IN      A      192.168.28.10
 tgwu.kube.home.ryougi.ca.     IN      A      192.168.28.10
+sdwu.kube.home.ryougi.ca.     IN      A      192.168.28.10
 tavern.kube.home.ryougi.ca.   IN      A      192.168.28.10
 argocd.home.ryougi.ca.        IN      A      192.168.28.10
 registry.home.ryougi.ca.      IN      A      192.168.28.10
-wrbgc.home.ryougi.ca.         IN      A      192.168.28.10
-dev.wrbgc.home.ryougi.ca.     IN      A      192.168.28.10
+grafana.home.ryougi.ca.       IN      A      192.168.28.10
+prometheus.home.ryougi.ca.     IN      A      192.168.28.10
+alertmanager.home.ryougi.ca.   IN      A      192.168.28.10
+crocodile.home.ryougi.ca.     IN      A      192.168.28.10
+crocodile-ui.home.ryougi.ca.  IN      A      192.168.28.10
+grafana-crocodile.home.ryougi.ca. IN  A      192.168.28.10
+auth.home.ryougi.ca.          IN      A      192.168.28.10
+marble.home.ryougi.ca.          IN      A      192.168.28.10
+wrbgc.home.ryougi.ca.          IN      A      192.168.28.10
+dev.wrbgc.home.ryougi.ca.      IN      A      192.168.28.10
+ollama.home.ryougi.ca.         IN      A      192.168.28.10
+ollama.kube.home.ryougi.ca.    IN      A      192.168.28.10
 
 ; VM Services
 tavern.home.ryougi.ca.        IN      A      192.168.28.10
 st.home.ryougi.ca.            IN      A      192.168.28.10
+st-test.home.ryougi.ca.       IN      A      192.168.28.10
 tgwu.home.ryougi.ca.          IN      A      192.168.28.10
+sdwu.home.ryougi.ca.          IN      A      192.168.28.10
+tts.home.ryougi.ca.           IN      A      192.168.28.10
 simbru.home.ryougi.ca.        IN      A      192.168.28.10
 simbru-api.home.ryougi.ca.    IN      A      192.168.28.10
 jump.home.ryougi.ca.          IN      A      192.168.1.200
@@ -97,4 +111,3 @@ _acme-challenge.dev.wrbgc.home.ryougi.ca.  IN  NS   norah.ns.cloudflare.com.
 
 ; _acme-challenge.home.ryougi.ca.        IN      TXT   ""
 ; _acme-challenge.kube.home.ryougi.ca.   IN      TXT   ""
-

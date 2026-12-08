@@ -1,0 +1,101 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: "{{ .Release.Name }}-ingress"
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      resolver kube-dns.kube-system.svc.cluster.local valid=10s ipv6=off;
+      access_by_lua_block {
+        local resty_lock = require "resty.lock"
+        local http = require "resty.http"
+        local cjson = require "cjson.safe"
+
+        local state = ngx.shared.gpu_swap_state
+        local lock, err = resty_lock:new("gpu_swap_state", { exptime = 60, timeout = 60 })
+        if not lock then
+          ngx.log(ngx.ERR, "gpu_swap: failed to create lock: ", err)
+          return ngx.exit(ngx.HTTP_INTERNAL_SERVER_ERROR)
+        end
+
+        local elapsed, err = lock:lock("gpu_mutex")
+        if not elapsed then
+          ngx.log(ngx.ERR, "gpu_swap: failed to acquire gpu_mutex: ", err)
+          return ngx.exit(ngx.HTTP_SERVICE_UNAVAILABLE)
+        end
+
+        local ok, swap_err = pcall(function()
+          if state:get("active") ~= "tts" then
+            local ollama_base = "http://{{ .Values.gpuSwap.ollamaService }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.gpuSwap.ollamaPort }}"
+            local tts_base = "http://{{ .Release.Name }}-service.{{ .Release.Namespace }}.svc.cluster.local:8091"
+
+            local httpc = http.new()
+            httpc:set_timeout(30000)
+
+            -- Evict all loaded models from Ollama VRAM
+            local res, req_err = httpc:request_uri(ollama_base .. "/api/ps", {
+              method = "GET",
+            })
+            if res and res.status == 200 and res.body then
+              local data = cjson.decode(res.body)
+              if data and type(data.models) == "table" then
+                for _, m in ipairs(data.models) do
+                  local model_name = m.name or m.model
+                  if model_name then
+                    local ures, uerr = httpc:request_uri(ollama_base .. "/api/generate", {
+                      method = "POST",
+                      headers = { ["Content-Type"] = "application/json" },
+                      body = cjson.encode({ model = model_name, keep_alive = 0 }),
+                    })
+                    if not ures or ures.status >= 400 then
+                      ngx.log(ngx.WARN, "gpu_swap: failed to unload ollama model ", model_name, ": ", uerr or (ures and ures.status))
+                    end
+                  end
+                end
+              end
+            else
+              ngx.log(ngx.WARN, "gpu_swap: ollama /api/ps failed: ", req_err or (res and res.status))
+            end
+
+            -- Wake TTS from CPU RAM back into GPU VRAM
+            local wres, werr = httpc:request_uri(tts_base .. "/wake_up", {
+              method = "POST",
+            })
+            if not wres or wres.status >= 400 then
+              error("tts /wake_up failed: " .. tostring(werr or (wres and wres.status)))
+            end
+
+            state:set("active", "tts")
+          end
+        end)
+
+        local unlock_ok, unlock_err = lock:unlock()
+        if not unlock_ok then
+          ngx.log(ngx.ERR, "gpu_swap: failed to unlock gpu_mutex: ", unlock_err)
+        end
+
+        if not ok then
+          ngx.log(ngx.ERR, "gpu_swap: swap to tts failed: ", swap_err)
+          return ngx.exit(ngx.HTTP_BAD_GATEWAY)
+        end
+      }
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+      - ryougi.ca
+  rules:
+  {{- range .Values.ingress.hosts }}
+  - host: {{ . }}
+    http:
+      paths:
+      - path: /v1/audio
+        pathType: Prefix
+        backend:
+          service:
+            name: "{{ $.Release.Name }}-service"
+            port:
+              number: 8091
+  {{- end }}

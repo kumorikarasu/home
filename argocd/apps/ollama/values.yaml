@@ -5,3 +5,12 @@ node: node5
 storage:
   size: 128Gi
   path: /data/volumes/ollama
+ingress:
+  hosts:
+    - ollama.kube.home.ryougi.ca
+    - ollama.kube.ryougi.ca
+    - ollama.home.ryougi.ca
+    - ollama.ryougi.ca
+gpuSwap:
+  ttsService: app-tts-service
+  ttsPort: 8091

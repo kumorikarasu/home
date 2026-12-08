@@ -1,6 +1,6 @@
 apiVersion: v2
 name: tts
-description: TTS Generation WebUI
+description: vLLM-Omni Text-to-Speech Server
 type: application
-version: 0.1.0
-appVersion: "1.0"
+version: 1.0.0
+appVersion: "latest"

@@ -1,0 +1,85 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: "{{ .Release.Name }}-ingress"
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      resolver kube-dns.kube-system.svc.cluster.local valid=10s ipv6=off;
+      access_by_lua_block {
+        local resty_lock = require "resty.lock"
+        local http = require "resty.http"
+
+        local state = ngx.shared.gpu_swap_state
+        local lock, err = resty_lock:new("gpu_swap_state", { exptime = 60, timeout = 60 })
+        if not lock then
+          ngx.log(ngx.ERR, "gpu_swap: failed to create lock: ", err)
+          return ngx.exit(ngx.HTTP_INTERNAL_SERVER_ERROR)
+        end
+
+        local elapsed, err = lock:lock("gpu_mutex")
+        if not elapsed then
+          ngx.log(ngx.ERR, "gpu_swap: failed to acquire gpu_mutex: ", err)
+          return ngx.exit(ngx.HTTP_SERVICE_UNAVAILABLE)
+        end
+
+        local ok, swap_err = pcall(function()
+          if state:get("active") ~= "ollama" then
+            local tts_base = "http://{{ .Values.gpuSwap.ttsService }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.gpuSwap.ttsPort }}"
+
+            local httpc = http.new()
+            httpc:set_timeout(30000)
+
+            -- Offload TTS from GPU VRAM to CPU RAM
+            local sres, serr = httpc:request_uri(tts_base .. "/sleep?level=1", {
+              method = "POST",
+            })
+            if not sres then
+              ngx.log(ngx.WARN, "gpu_swap: tts unreachable for /sleep?level=1: ", serr)
+            elseif sres.status >= 500 then
+              error("tts /sleep?level=1 failed with status " .. tostring(sres.status))
+            elseif sres.status >= 400 then
+              ngx.log(ngx.WARN, "gpu_swap: tts /sleep?level=1 returned status ", sres.status)
+            end
+
+            state:set("active", "ollama")
+          end
+        end)
+
+        local unlock_ok, unlock_err = lock:unlock()
+        if not unlock_ok then
+          ngx.log(ngx.ERR, "gpu_swap: failed to unlock gpu_mutex: ", unlock_err)
+        end
+
+        if not ok then
+          ngx.log(ngx.ERR, "gpu_swap: swap to ollama failed: ", swap_err)
+          return ngx.exit(ngx.HTTP_BAD_GATEWAY)
+        end
+      }
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+      - ryougi.ca
+  rules:
+  {{- range .Values.ingress.hosts }}
+  - host: {{ . }}
+    http:
+      paths:
+      - path: /v1
+        pathType: Prefix
+        backend:
+          service:
+            name: "{{ $.Release.Name }}-service"
+            port:
+              number: 11434
+      - path: /api
+        pathType: Prefix
+        backend:
+          service:
+            name: "{{ $.Release.Name }}-service"
+            port:
+              number: 11434
+  {{- end }}

@@ -1,4 +1,18 @@
-# TTS Generation WebUI values
 image:
-  repository: registry.home.ryougi.ca/tts
-  tag: latest
+  repository: vllm/vllm-omni
+  tag: "latest"
+model: "OpenMOSS-Team/MOSS-TTS-Realtime"
+node: node5
+storage:
+  size: 64Gi
+  path: /data/volumes/tts
+shmSizeLimit: 4Gi
+ingress:
+  hosts:
+    - ollama.kube.home.ryougi.ca
+    - ollama.kube.ryougi.ca
+    - ollama.home.ryougi.ca
+    - ollama.ryougi.ca
+gpuSwap:
+  ollamaService: app-ollama-service
+  ollamaPort: 11434

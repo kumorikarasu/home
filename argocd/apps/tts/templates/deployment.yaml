@@ -1,364 +1,126 @@
----
-apiVersion: batch/v1
-kind: Job
+apiVersion: v1
+kind: PersistentVolume
 metadata:
-  name: "{{ .Release.Name }}-setup-directories"
-  annotations:
-    "helm.sh/hook": pre-install,pre-upgrade
-    "helm.sh/hook-weight": "-5"
-    "helm.sh/hook-delete-policy": before-hook-creation
+  name: "{{ .Release.Name }}-cache-pv"
 spec:
-  template:
-    spec:
-      restartPolicy: OnFailure
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - matchExpressions:
-              - key: kubernetes.io/hostname
-                operator: In
-                values:
-                - node4
-                - node5
-      tolerations:
-      - operator: Exists
-      containers:
-      - name: setup-directories
-        image: busybox:latest
-        command:
-        - /bin/sh
-        - -c
-        - |
-          mkdir -p /data/volumes/tts-models
-          mkdir -p /data/volumes/tts-extensions
-          mkdir -p /data/volumes/tts-outputs
-          chmod 755 /data/volumes/tts-models
-          chmod 755 /data/volumes/tts-extensions
-          chmod 755 /data/volumes/tts-outputs
-        volumeMounts:
-        - name: host-data
-          mountPath: /data
-      volumes:
-      - name: host-data
-        hostPath:
-          path: /data
-          type: DirectoryOrCreate
-
+  capacity:
+    storage: {{ .Values.storage.size }}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-storage
+  claimRef:
+    namespace: {{ .Release.Namespace }}
+    name: "{{ .Release.Name }}-cache-pvc"
+  hostPath:
+    path: {{ .Values.storage.path | quote }}
+    type: DirectoryOrCreate
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+      - matchExpressions:
+        - key: kubernetes.io/hostname
+          operator: In
+          values: [{{ .Values.node | quote }}]
 ---
-apiVersion: batch/v1
-kind: Job
+apiVersion: v1
+kind: PersistentVolumeClaim
 metadata:
-  name: "{{ .Release.Name }}-init-defaults"
-  annotations:
-    "helm.sh/hook": pre-install,pre-upgrade
-    "helm.sh/hook-weight": "-3"
-    "helm.sh/hook-delete-policy": before-hook-creation
+  name: "{{ .Release.Name }}-cache-pvc"
 spec:
-  template:
-    spec:
-      runtimeClassName: nvidia
-      restartPolicy: OnFailure
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - matchExpressions:
-              - key: nvidia.com/gpu.present
-                operator: In
-                values: ["true"]
-      volumes:
-      - name: "{{ .Release.Name }}-models"
-        persistentVolumeClaim:
-          claimName: "{{ .Release.Name }}-models-pvc"
-      - name: "{{ .Release.Name }}-extensions"
-        persistentVolumeClaim:
-          claimName: "{{ .Release.Name }}-extensions-pvc"
-      containers:
-      - name: init-defaults
-        image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-        env:
-        - name: NVIDIA_VISIBLE_DEVICES
-          value: "all"
-        - name: NVIDIA_DRIVER_CAPABILITIES
-          value: "all"
-        command:
-        - /bin/bash
-        - -c
-        - |
-          echo "Initializing TTS defaults..."
-          
-          # Copy built-in models if persistent volume is empty
-          if [ ! "$(ls -A /mnt/models)" ]; then
-            echo "Copying built-in models..."
-            cp -r /app/tts-generation-webui/models/* /mnt/models/ 2>/dev/null || echo "No built-in models to copy"
-          else
-            echo "Models directory already initialized"
-          fi
-          
-          # Copy built-in extensions if persistent volume is empty  
-          if [ ! "$(ls -A /mnt/extensions)" ]; then
-            echo "Copying built-in extensions..."
-            cp -r /app/tts-generation-webui/extensions/* /mnt/extensions/ 2>/dev/null || echo "No built-in extensions to copy"
-          else
-            echo "Extensions directory already initialized"
-          fi
-          
-          echo "Initialization complete!"
-        volumeMounts:
-        - mountPath: "/mnt/models"
-          name: "{{ .Release.Name }}-models"
-        - mountPath: "/mnt/extensions"
-          name: "{{ .Release.Name }}-extensions"
-
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-storage
+  volumeName: "{{ .Release.Name }}-cache-pv"
+  resources:
+    requests:
+      storage: {{ .Values.storage.size }}
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: "{{ .Release.Name }}-deployment"
-  labels:
-    app: "{{ .Release.Name }}-tts"
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: "{{ .Release.Name }}-tts"
-  strategy:
-    type: Recreate
   template:
     metadata:
       labels:
         app: "{{ .Release.Name }}-tts"
     spec:
+      nodeSelector:
+        kubernetes.io/hostname: {{ .Values.node | quote }}
       runtimeClassName: nvidia
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - matchExpressions:
-              - key: nvidia.com/gpu.present
-                operator: In
-                values: ["true"]
-      volumes:
-      - name: appdata
-        persistentVolumeClaim:
-          claimName: appdata-pvc
-      - name: "{{ .Release.Name }}-models"
-        persistentVolumeClaim:
-          claimName: "{{ .Release.Name }}-models-pvc"
-      - name: "{{ .Release.Name }}-extensions"
-        persistentVolumeClaim:
-          claimName: "{{ .Release.Name }}-extensions-pvc"
-      - name: "{{ .Release.Name }}-outputs"
-        persistentVolumeClaim:
-          claimName: "{{ .Release.Name }}-outputs-pvc"
       containers:
       - name: tts
         image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-        # No GPU resource limits - use runtime class and env vars for GPU access
-        ports:
-        - containerPort: 7770
-          name: gradio
-        - containerPort: 7778
-          name: openai-api
+        command: ["vllm", "serve"]
+        args:
+        - {{ .Values.model | quote }}
+        - "--omni"
+        - "--enable-sleep-mode"
+        - "--host"
+        - "0.0.0.0"
+        - "--port"
+        - "8091"
         env:
-        - name: PUID
-          value: "1000"
-        - name: PGID
-          value: "1000"
-        - name: UMASK
-          value: "000"
+        - name: VLLM_SERVER_DEV_MODE
+          value: "1"
+        - name: HF_HOME
+          value: /root/.cache/huggingface
         - name: NVIDIA_VISIBLE_DEVICES
-          value: "all"
+          value: all
         - name: NVIDIA_DRIVER_CAPABILITIES
-          value: "all"
+          value: compute,utility
+        ports:
+        - name: http
+          containerPort: 8091
+        startupProbe:
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 60
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 3
         volumeMounts:
-        - mountPath: "/app/tts-generation-webui/models"
-          name: "{{ .Release.Name }}-models"
-        - mountPath: "/app/tts-generation-webui/outputs"
-          name: "{{ .Release.Name }}-outputs"
-        - mountPath: "/app/tts-generation-webui/extensions"
-          name: "{{ .Release.Name }}-extensions"
-
+        - name: hf-cache
+          mountPath: /root/.cache/huggingface
+        - name: dshm
+          mountPath: /dev/shm
+      volumes:
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: "{{ .Release.Name }}-cache-pvc"
+      - name: dshm
+        emptyDir:
+          medium: Memory
+          sizeLimit: {{ .Values.shmSizeLimit }}
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: "{{ .Release.Name }}-service"
 spec:
+  type: ClusterIP
   selector:
     app: "{{ .Release.Name }}-tts"
   ports:
-    - name: gradio
-      protocol: TCP
-      port: 80
-      targetPort: 7770
-    - name: openai-api
-      protocol: TCP
-      port: 7778
-      targetPort: 7778
-
----
-kind: PersistentVolumeClaim
-apiVersion: v1
-metadata:
-  name: "{{ .Release.Name }}-models-pvc"
-spec:
-  accessModes:
-  - ReadWriteOnce
-  storageClassName: local-storage
-  resources:
-    requests:
-      storage: 32Gi
-
----
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: "{{ .Release.Name }}-models-pv"
-spec:
-  capacity:
-    storage: 32Gi
-  accessModes:
-  - ReadWriteOnce
-  persistentVolumeReclaimPolicy: Retain
-  storageClassName: local-storage
-  local:
-    path: /data/volumes/tts-models
-  nodeAffinity:
-    required:
-      nodeSelectorTerms:
-      - matchExpressions:
-        - key: kubernetes.io/hostname
-          operator: In
-          values:
-          - node4
-          - node5
-
----
-kind: PersistentVolumeClaim
-apiVersion: v1
-metadata:
-  name: "{{ .Release.Name }}-extensions-pvc"
-spec:
-  accessModes:
-  - ReadWriteOnce
-  storageClassName: local-storage
-  resources:
-    requests:
-      storage: 8Gi
-
----
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: "{{ .Release.Name }}-extensions-pv"
-spec:
-  capacity:
-    storage: 8Gi
-  accessModes:
-  - ReadWriteOnce
-  persistentVolumeReclaimPolicy: Retain
-  storageClassName: local-storage
-  local:
-    path: /data/volumes/tts-extensions
-  nodeAffinity:
-    required:
-      nodeSelectorTerms:
-      - matchExpressions:
-        - key: kubernetes.io/hostname
-          operator: In
-          values:
-          - node4
-          - node5
-
----
-kind: PersistentVolumeClaim
-apiVersion: v1
-metadata:
-  name: "{{ .Release.Name }}-outputs-pvc"
-spec:
-  accessModes:
-  - ReadWriteOnce
-  storageClassName: local-storage
-  resources:
-    requests:
-      storage: 16Gi
-
----
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: "{{ .Release.Name }}-outputs-pv"
-spec:
-  capacity:
-    storage: 16Gi
-  accessModes:
-  - ReadWriteOnce
-  persistentVolumeReclaimPolicy: Retain
-  storageClassName: local-storage
-  local:
-    path: /data/volumes/tts-outputs
-  nodeAffinity:
-    required:
-      nodeSelectorTerms:
-      - matchExpressions:
-        - key: kubernetes.io/hostname
-          operator: In
-          values:
-          - node4
-          - node5
-
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  annotations:
-    ingress.kubernetes.io/rewrite-target: /
-  name: "{{ .Release.Name }}-ingress"
-spec:
-  ingressClassName: nginx
-  tls:
-    - hosts:
-      - ryougi.ca
-  rules:
-  - host: tts.kube.home.ryougi.ca
-    http:
-      paths:
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: "{{ .Release.Name }}-service"
-            port:
-              number: 80
-  - host: tts.kube.ryougi.ca
-    http:
-      paths:
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: "{{ .Release.Name }}-service"
-            port:
-              number: 80
-  - host: tts.home.ryougi.ca
-    http:
-      paths:
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: "{{ .Release.Name }}-service"
-            port:
-              number: 80
-  - host: tts.ryougi.ca
-    http:
-      paths:
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: "{{ .Release.Name }}-service"
-            port:
-              number: 80
+  - name: http
+    port: 8091
+    targetPort: http
