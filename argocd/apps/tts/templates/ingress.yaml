@@ -7,7 +7,7 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
     nginx.ingress.kubernetes.io/configuration-snippet: |
-      resolver kube-dns.kube-system.svc.cluster.local valid=10s ipv6=off;
+      resolver coredns.kube-system.svc.cluster.local valid=10s ipv6=off;
       access_by_lua_block {
         local resty_lock = require "resty.lock"
         local http = require "resty.http"
