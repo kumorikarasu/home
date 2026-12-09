@@ -2,7 +2,7 @@ image:
   repository: vllm/vllm-omni
   tag: "latest"
 model: "OpenMOSS-Team/MOSS-TTS-Realtime"
-stageOverrides: '{"0": {"enable_sleep_mode": true}, "1": {"enable_sleep_mode": true}}'
+stageOverrides: '{"0": {"enable_sleep_mode": true, "gpu_memory_utilization": 0.45}, "1": {"enable_sleep_mode": true, "gpu_memory_utilization": 0.48}}'
 node: node5
 cudaVisibleDevices: "1"
 storage:
