@@ -60,11 +60,13 @@ metadata:
             end
 
             -- Wake TTS from CPU RAM back into GPU VRAM
-            local wres, werr = httpc:request_uri(tts_base .. "/wake_up", {
+            local wres, werr = httpc:request_uri(tts_base .. "/v1/omni/wakeup", {
               method = "POST",
+              headers = { ["Content-Type"] = "application/json" },
+              body = '{"stage_ids":[0,1]}',
             })
             if not wres or wres.status >= 400 then
-              error("tts /wake_up failed: " .. tostring(werr or (wres and wres.status)))
+              error("tts /v1/omni/wakeup failed: " .. tostring(werr or (wres and wres.status)))
             end
 
             state:set("active", "tts")

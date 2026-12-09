@@ -33,15 +33,17 @@ metadata:
             httpc:set_timeout(30000)
 
             -- Offload TTS from GPU VRAM to CPU RAM
-            local sres, serr = httpc:request_uri(tts_base .. "/sleep?level=1", {
+            local sres, serr = httpc:request_uri(tts_base .. "/v1/omni/sleep", {
               method = "POST",
+              headers = { ["Content-Type"] = "application/json" },
+              body = '{"stage_ids":[0,1],"level":1}',
             })
             if not sres then
-              ngx.log(ngx.WARN, "gpu_swap: tts unreachable for /sleep?level=1: ", serr)
+              ngx.log(ngx.WARN, "gpu_swap: tts unreachable for /v1/omni/sleep: ", serr)
             elseif sres.status >= 500 then
-              error("tts /sleep?level=1 failed with status " .. tostring(sres.status))
+              error("tts /v1/omni/sleep failed with status " .. tostring(sres.status))
             elseif sres.status >= 400 then
-              ngx.log(ngx.WARN, "gpu_swap: tts /sleep?level=1 returned status ", sres.status)
+              ngx.log(ngx.WARN, "gpu_swap: tts /v1/omni/sleep returned status ", sres.status)
             end
 
             state:set("active", "ollama")
