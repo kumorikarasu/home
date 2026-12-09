@@ -60,7 +60,13 @@ spec:
         args:
         - {{ .Values.model | quote }}
         - "--omni"
+        - "--trust-remote-code"
+        {{- if .Values.stageOverrides }}
+        - "--stage-overrides"
+        - {{ .Values.stageOverrides | quote }}
+        {{- else }}
         - "--enable-sleep-mode"
+        {{- end }}
         - "--host"
         - "0.0.0.0"
         - "--port"
@@ -72,6 +78,10 @@ spec:
           value: /root/.cache/huggingface
         - name: NVIDIA_VISIBLE_DEVICES
           value: all
+        - name: CUDA_DEVICE_ORDER
+          value: PCI_BUS_ID
+        - name: CUDA_VISIBLE_DEVICES
+          value: {{ .Values.cudaVisibleDevices | quote }}
         - name: NVIDIA_DRIVER_CAPABILITIES
           value: compute,utility
         ports:

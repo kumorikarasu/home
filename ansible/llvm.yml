@@ -4,7 +4,9 @@
   gather_facts: true  
   vars:
     ansible_python_interpreter: /usr/bin/python3
-    cuda_install: false 
+
+    cuda_install: true
+
     koboldcpp_install: false
     docker_install: true
     model_url: https://huggingface.co/TheBloke/Pygmalion-2-13B-GGUF/resolve/main/pygmalion-2-13b.Q5_K_M.gguf

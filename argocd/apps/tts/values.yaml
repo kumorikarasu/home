@@ -2,7 +2,9 @@ image:
   repository: vllm/vllm-omni
   tag: "latest"
 model: "OpenMOSS-Team/MOSS-TTS-Realtime"
+stageOverrides: '{"0": {"enable_sleep_mode": true}, "1": {"enable_sleep_mode": true}}'
 node: node5
+cudaVisibleDevices: "1"
 storage:
   size: 64Gi
   path: /data/volumes/tts
