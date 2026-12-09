@@ -108,7 +108,7 @@ metadata:
               ngx.log(ngx.WARN, "gpu_swap: ollama /api/ps failed: ", req_err or (res and res.status))
             end
 
-            -- Wake TTS (GPU 1)
+            -- Wake TTS (GPU 1) and resume request admission
             local wres, werr = httpc:request_uri(tts_base .. "/v1/omni/wakeup", {
               method = "POST",
               headers = { ["Content-Type"] = "application/json" },
@@ -116,6 +116,10 @@ metadata:
             })
             if not wres or wres.status >= 400 then
               error("tts /v1/omni/wakeup failed: " .. tostring(werr or (wres and wres.status)))
+            end
+            local rres, rerr = httpc:request_uri(tts_base .. "/resume", { method = "POST" })
+            if not rres or rres.status >= 400 then
+              error("tts /resume failed: " .. tostring(rerr or (rres and rres.status)))
             end
 
             -- Wake STT (GPU 0) so TTS <-> STT stays 0ms swap

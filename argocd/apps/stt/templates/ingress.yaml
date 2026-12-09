@@ -115,7 +115,7 @@ metadata:
               error("stt /wake_up failed: " .. tostring(serr or (sres and sres.status)))
             end
 
-            -- Wake TTS (GPU 1) so STT <-> TTS stays 0ms swap
+            -- Wake TTS (GPU 1) and resume admission so STT <-> TTS stays 0ms swap
             local tres, terr = httpc:request_uri(tts_base .. "/v1/omni/wakeup", {
               method = "POST",
               headers = { ["Content-Type"] = "application/json" },
@@ -123,6 +123,11 @@ metadata:
             })
             if not tres or tres.status >= 400 then
               ngx.log(ngx.WARN, "gpu_swap: tts /v1/omni/wakeup warning: ", terr or (tres and tres.status))
+            else
+              local rres, rerr = httpc:request_uri(tts_base .. "/resume", { method = "POST" })
+              if not rres or rres.status >= 400 then
+                ngx.log(ngx.WARN, "gpu_swap: tts /resume warning: ", rerr or (rres and rres.status))
+              end
             end
 
             state:set("active", "audio")
