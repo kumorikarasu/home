@@ -18,3 +18,6 @@ ingress:
 gpuSwap:
   ollamaService: app-ollama-service
   ollamaPort: 11434
+  sttService: app-stt-service
+  sttPort: 8000
+  idleTimeoutSeconds: 300

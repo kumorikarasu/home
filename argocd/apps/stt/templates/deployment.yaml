@@ -1,0 +1,133 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: "{{ .Release.Name }}-cache-pv"
+spec:
+  capacity:
+    storage: {{ .Values.storage.size }}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-storage
+  claimRef:
+    namespace: {{ .Release.Namespace }}
+    name: "{{ .Release.Name }}-cache-pvc"
+  hostPath:
+    path: {{ .Values.storage.path | quote }}
+    type: DirectoryOrCreate
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+      - matchExpressions:
+        - key: kubernetes.io/hostname
+          operator: In
+          values: [{{ .Values.node | quote }}]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: "{{ .Release.Name }}-cache-pvc"
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-storage
+  volumeName: "{{ .Release.Name }}-cache-pv"
+  resources:
+    requests:
+      storage: {{ .Values.storage.size }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: "{{ .Release.Name }}-deployment"
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: "{{ .Release.Name }}-stt"
+  template:
+    metadata:
+      labels:
+        app: "{{ .Release.Name }}-stt"
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: {{ .Values.node | quote }}
+      runtimeClassName: nvidia
+      containers:
+      - name: stt
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+        command: ["vllm", "serve"]
+        args:
+        - {{ .Values.model | quote }}
+        - "--enable-sleep-mode"
+        - "--dtype"
+        - {{ .Values.dtype | quote }}
+        - "--gpu-memory-utilization"
+        - {{ .Values.gpuMemoryUtilization | quote }}
+        - "--host"
+        - "0.0.0.0"
+        - "--port"
+        - "8000"
+        env:
+        - name: VLLM_SERVER_DEV_MODE
+          value: "1"
+        - name: HF_HOME
+          value: /root/.cache/huggingface
+        - name: NVIDIA_VISIBLE_DEVICES
+          value: all
+        - name: CUDA_DEVICE_ORDER
+          value: PCI_BUS_ID
+        - name: CUDA_VISIBLE_DEVICES
+          value: {{ .Values.cudaVisibleDevices | quote }}
+        - name: NVIDIA_DRIVER_CAPABILITIES
+          value: compute,utility
+        ports:
+        - name: http
+          containerPort: 8000
+        startupProbe:
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 60
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 3
+        volumeMounts:
+        - name: hf-cache
+          mountPath: /root/.cache/huggingface
+        - name: dshm
+          mountPath: /dev/shm
+      volumes:
+      - name: hf-cache
+        persistentVolumeClaim:
+          claimName: "{{ .Release.Name }}-cache-pvc"
+      - name: dshm
+        emptyDir:
+          medium: Memory
+          sizeLimit: {{ .Values.shmSizeLimit }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: "{{ .Release.Name }}-service"
+spec:
+  type: ClusterIP
+  selector:
+    app: "{{ .Release.Name }}-stt"
+  ports:
+  - name: http
+    port: 8000
+    targetPort: http

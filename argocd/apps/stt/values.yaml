@@ -1,0 +1,24 @@
+image:
+  repository: vllm/vllm-omni
+  tag: "latest"
+model: "openai/whisper-large-v3-turbo"
+dtype: "float16"
+gpuMemoryUtilization: "0.6"
+node: node5
+cudaVisibleDevices: "0"
+storage:
+  size: 32Gi
+  path: /data/volumes/stt
+shmSizeLimit: 2Gi
+ingress:
+  hosts:
+    - ollama.kube.home.ryougi.ca
+    - ollama.kube.ryougi.ca
+    - ollama.home.ryougi.ca
+    - ollama.ryougi.ca
+gpuSwap:
+  ollamaService: app-ollama-service
+  ollamaPort: 11434
+  ttsService: app-tts-service
+  ttsPort: 8091
+  idleTimeoutSeconds: 300

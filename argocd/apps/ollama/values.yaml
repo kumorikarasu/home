@@ -14,3 +14,5 @@ ingress:
 gpuSwap:
   ttsService: app-tts-service
   ttsPort: 8091
+  sttService: app-stt-service
+  sttPort: 8000
