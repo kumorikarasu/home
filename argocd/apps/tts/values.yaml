@@ -1,8 +1,8 @@
 image:
   repository: vllm/vllm-omni
   tag: "latest"
-model: "OpenMOSS-Team/MOSS-TTS-Realtime"
-stageOverrides: '{"0": {"enable_sleep_mode": true, "gpu_memory_utilization": 0.45}, "1": {"enable_sleep_mode": true, "gpu_memory_utilization": 0.48}}'
+model: "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
+stageOverrides: '{"0": {"enable_sleep_mode": true, "gpu_memory_utilization": 0.35}, "1": {"enable_sleep_mode": true, "gpu_memory_utilization": 0.30}}'
 node: node5
 cudaVisibleDevices: "1"
 storage:
