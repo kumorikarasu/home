@@ -115,6 +115,10 @@ spec:
           mountPath: /data/tvshows
           subPath: {{ .Values.storage.tvSubPath | quote }}
           readOnly: {{ .Values.storage.mediaReadOnly }}
+        - name: media
+          mountPath: /data/books
+          subPath: {{ .Values.storage.booksSubPath | quote }}
+          readOnly: {{ .Values.storage.mediaReadOnly }}
         - name: transcode
           mountPath: /transcode
 

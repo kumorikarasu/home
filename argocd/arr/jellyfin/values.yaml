@@ -37,6 +37,7 @@ storage:
   mediaPvc: media-pvc
   moviesSubPath: Movies
   tvSubPath: TV
+  booksSubPath: Books/downloads
   mediaReadOnly: false
   # Uses local node emptyDir for transcode scratch so 4K transcoding does not saturate NFS.
   transcodeSizeLimit: 20Gi
