@@ -1,0 +1,151 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jellyfin-deployment
+  labels:
+    app: jellyfin
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: jellyfin
+  template:
+    metadata:
+      labels:
+        app: jellyfin
+    spec:
+      {{- if .Values.gpu.enabled }}
+      runtimeClassName: {{ .Values.gpu.runtimeClassName }}
+      {{- if .Values.gpu.nodeName }}
+      nodeSelector:
+        kubernetes.io/hostname: {{ .Values.gpu.nodeName | quote }}
+      {{- else }}
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: nvidia.com/gpu.present
+                operator: In
+                values: ["true"]
+      {{- end }}
+      {{- end }}
+      volumes:
+      - name: appdata
+        persistentVolumeClaim:
+          claimName: {{ .Values.storage.appdataPvc }}
+      - name: media
+        persistentVolumeClaim:
+          claimName: {{ .Values.storage.mediaPvc }}
+      - name: transcode
+        emptyDir:
+          sizeLimit: {{ .Values.storage.transcodeSizeLimit }}
+      containers:
+      - name: jellyfin
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        # No nvidia.com/gpu resource limit so the GPU can be shared with other workloads.
+        {{- with .Values.resources }}
+        resources:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        ports:
+        - name: http
+          containerPort: 8096
+          protocol: TCP
+        env:
+        - name: PUID
+          value: {{ .Values.env.puid | quote }}
+        - name: PGID
+          value: {{ .Values.env.pgid | quote }}
+        - name: UMASK
+          value: {{ .Values.env.umask | quote }}
+        - name: TZ
+          value: {{ .Values.env.tz | quote }}
+        {{- if .Values.env.publishedServerUrl }}
+        - name: JELLYFIN_PublishedServerUrl
+          value: {{ .Values.env.publishedServerUrl | quote }}
+        {{- end }}
+        {{- if .Values.gpu.enabled }}
+        - name: NVIDIA_VISIBLE_DEVICES
+          value: {{ .Values.gpu.visibleDevices | quote }}
+        - name: NVIDIA_DRIVER_CAPABILITIES
+          value: {{ .Values.gpu.driverCapabilities | quote }}
+        {{- end }}
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 15
+          periodSeconds: 15
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        volumeMounts:
+        - name: appdata
+          mountPath: /config
+          subPath: {{ .Values.storage.configSubPath | quote }}
+        - name: media
+          mountPath: /data/movies
+          subPath: {{ .Values.storage.moviesSubPath | quote }}
+          readOnly: {{ .Values.storage.mediaReadOnly }}
+        - name: media
+          mountPath: /data/tvshows
+          subPath: {{ .Values.storage.tvSubPath | quote }}
+          readOnly: {{ .Values.storage.mediaReadOnly }}
+        - name: transcode
+          mountPath: /transcode
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jellyfin-service
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    app: jellyfin
+  ports:
+    - name: http
+      protocol: TCP
+      port: {{ .Values.service.port }}
+      targetPort: http
+
+{{- if .Values.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: jellyfin-ingress
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  tls:
+    - hosts:
+      {{- range .Values.ingress.tlsHosts }}
+      - {{ . }}
+      {{- end }}
+  rules:
+  {{- range .Values.ingress.hosts }}
+  - host: {{ . }}
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: jellyfin-service
+            port:
+              number: {{ $.Values.service.port }}
+  {{- end }}
+{{- end }}

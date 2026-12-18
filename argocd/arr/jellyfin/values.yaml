@@ -1,0 +1,54 @@
+image:
+  repository: lscr.io/linuxserver/jellyfin
+  tag: latest
+  pullPolicy: IfNotPresent
+
+env:
+  puid: "1000"
+  pgid: "1000"
+  umask: "000"
+  tz: America/New_York
+  publishedServerUrl: https://jellyfin.ryougi.ca
+
+gpu:
+  # Enable NVIDIA GPU access for 4K NVENC/NVDEC hardware transcoding.
+  # Set to false to schedule CPU-only on any node in the cluster.
+  enabled: true
+  runtimeClassName: nvidia
+  # "all" exposes all GPUs on the node; set to a GPU index (e.g. "0" or "1")
+  # or UUID to dedicate a specific GPU away from LLM workloads.
+  visibleDevices: "all"
+  # "video" enables NVENC/NVDEC; "compute" enables OpenCL/CUDA HDR tone-mapping.
+  driverCapabilities: "compute,video,utility"
+  # Optional: pin to a specific node (e.g. "node4") to separate Jellyfin from
+  # Ollama/LLM workloads on another GPU node (e.g. "node5").
+  nodeName: ""
+
+resources:
+  requests:
+    memory: "1Gi"
+  limits:
+    memory: "8Gi"
+
+storage:
+  appdataPvc: appdata-pvc
+  configSubPath: qbt/jellyfin/config
+  mediaPvc: media-pvc
+  moviesSubPath: Movies
+  tvSubPath: TV
+  mediaReadOnly: false
+  # Uses local node emptyDir for transcode scratch so 4K transcoding does not saturate NFS.
+  transcodeSizeLimit: 20Gi
+
+service:
+  type: ClusterIP
+  port: 8096
+
+ingress:
+  enabled: true
+  className: nginx
+  tlsHosts:
+    - ryougi.ca
+  hosts:
+    - jellyfin.ryougi.ca
+    - jellyfin.home.ryougi.ca
