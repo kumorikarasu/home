@@ -7,6 +7,8 @@ metadata:
     app: overseerr
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: overseerr
@@ -15,30 +17,42 @@ spec:
       labels:
         app: overseerr
     spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
       volumes:
       - name: appdata
         persistentVolumeClaim:
           claimName: appdata-pvc
-      - name: media
-        persistentVolumeClaim:
-          claimName: media-pvc
       containers:
-      - name: overseerr
-        image: lscr.io/linuxserver/overseerr
+      - name: seerr
+        image: ghcr.io/seerr-team/seerr:latest
         ports:
-        - containerPort: 5055
+        - name: http
+          containerPort: 5055
         env:
-        - name: UMASK
-          value: "000"
-        - name: PUID
-          value: "1000"
-        - name: PGID
-          value: "1000"
+        - name: LOG_LEVEL
+          value: info
+        - name: PORT
+          value: "5055"
         - name: TZ
           value: America/New_York
+        readinessProbe:
+          httpGet:
+            path: /api/v1/status
+            port: http
+          initialDelaySeconds: 15
+          periodSeconds: 15
+        livenessProbe:
+          httpGet:
+            path: /api/v1/status
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 30
         volumeMounts:
-        - mountPath: "/config"
-          subPath: "qbt/overseerr/config"
+        - mountPath: "/app/config"
+          subPath: "qbt/seerr/config"
           name: appdata
 
 ---
@@ -80,6 +94,26 @@ spec:
             port:
               number: 5055
   - host: overseerr.home.ryougi.ca
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: overseerr-service
+            port:
+              number: 5055
+  - host: seerr.ryougi.ca
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: overseerr-service
+            port:
+              number: 5055
+  - host: seerr.home.ryougi.ca
     http:
       paths:
       - path: /
