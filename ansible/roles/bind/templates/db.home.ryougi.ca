@@ -49,6 +49,8 @@ lidarr.home.ryougi.ca.        IN      A      192.168.28.10
 prowlarr.home.ryougi.ca.      IN      A      192.168.28.10
 flaresolverr.home.ryougi.ca.  IN      A      192.168.28.10
 overseerr.home.ryougi.ca.     IN      A      192.168.28.10
+seerr.home.ryougi.ca.         IN      A      192.168.28.10
+jellyfin.home.ryougi.ca.      IN      A      192.168.28.10
 heimdall.home.ryougi.ca.      IN      A      192.168.28.10
 dashy.home.ryougi.ca.         IN      A      192.168.28.10
 ha.home.ryougi.ca.            IN      A      192.168.28.10

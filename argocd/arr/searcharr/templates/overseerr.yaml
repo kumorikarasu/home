@@ -1,4 +1,17 @@
 ---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: seerr-config-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: hpe
+  resources:
+    requests:
+      storage: 2Gi
+
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -22,9 +35,9 @@ spec:
         runAsGroup: 1000
         fsGroup: 1000
       volumes:
-      - name: appdata
+      - name: config
         persistentVolumeClaim:
-          claimName: appdata-pvc
+          claimName: seerr-config-pvc
       containers:
       - name: seerr
         image: ghcr.io/seerr-team/seerr:latest
@@ -52,8 +65,7 @@ spec:
           periodSeconds: 30
         volumeMounts:
         - mountPath: "/app/config"
-          subPath: "qbt/seerr/config"
-          name: appdata
+          name: config
 
 ---
 apiVersion: v1

@@ -8,7 +8,7 @@ env:
   pgid: "1000"
   umask: "000"
   tz: America/New_York
-  publishedServerUrl: https://jellyfin.ryougi.ca
+  publishedServerUrl: https://jellyfin.home.ryougi.ca
 
 gpu:
   # Enable NVIDIA GPU access for 4K NVENC/NVDEC hardware transcoding.
@@ -31,8 +31,9 @@ resources:
     memory: "8Gi"
 
 storage:
-  appdataPvc: appdata-pvc
-  configSubPath: qbt/jellyfin/config
+  configPvcName: jellyfin-config-pvc
+  configStorageClass: hpe
+  configSize: 20Gi
   mediaPvc: media-pvc
   moviesSubPath: Movies
   tvSubPath: TV
