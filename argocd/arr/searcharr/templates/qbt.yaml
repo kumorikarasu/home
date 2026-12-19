@@ -52,7 +52,7 @@ spec:
         - name: LAN_NETWORK
           value: "192.168.0.0/16"
         - name: NAME_SERVERS
-          value: "84.200.69.80,37.235.1.174,1.1.1.1,37.235.1.177,84.200.70.40,1.0.0.1"
+          value: "1.1.1.1,1.0.0.1,9.9.9.9"
         - name: VPN_INPUT_PORTS
           value: "1234"
         - name: VPN_OUTPUT_PORTS

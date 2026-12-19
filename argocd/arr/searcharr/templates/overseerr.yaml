@@ -35,7 +35,10 @@ spec:
         runAsGroup: 1000
         fsGroup: 1000
       volumes:
-      - name: config
+      - name: appdata
+        persistentVolumeClaim:
+          claimName: appdata-pvc
+      - name: db
         persistentVolumeClaim:
           claimName: seerr-config-pvc
       containers:
@@ -65,7 +68,11 @@ spec:
           periodSeconds: 30
         volumeMounts:
         - mountPath: "/app/config"
-          name: config
+          subPath: "qbt/seerr/config"
+          name: appdata
+        - mountPath: "/app/config/db"
+          subPath: "db"
+          name: db
 
 ---
 apiVersion: v1

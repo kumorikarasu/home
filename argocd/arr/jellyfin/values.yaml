@@ -31,9 +31,12 @@ resources:
     memory: "8Gi"
 
 storage:
-  configPvcName: jellyfin-config-pvc
-  configStorageClass: hpe
-  configSize: 20Gi
+  appdataPvc: appdata-pvc
+  configSubPath: qbt/jellyfin/config
+  # HPE block PVC stores /config/data (SQLite DB, metadata) and /config/cache off NFS.
+  dataPvcName: jellyfin-config-pvc
+  dataStorageClass: hpe
+  dataSize: 20Gi
   mediaPvc: media-pvc
   moviesSubPath: Movies
   tvSubPath: TV

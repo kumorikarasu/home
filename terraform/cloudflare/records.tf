@@ -1,7 +1,7 @@
 resource "cloudflare_record" "root" {
   zone_id = data.cloudflare_zone.ryougi.id
-  name    = "@"
-  value   = "99.251.172.104"
+  name    = "ryougi"
+  content = "99.251.172.104"
   type    = "A"
   proxied = true
 }

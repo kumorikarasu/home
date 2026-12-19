@@ -2,14 +2,14 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: {{ .Values.storage.configPvcName }}
+  name: {{ .Values.storage.dataPvcName }}
 spec:
   accessModes:
     - ReadWriteOnce
-  storageClassName: {{ .Values.storage.configStorageClass }}
+  storageClassName: {{ .Values.storage.dataStorageClass }}
   resources:
     requests:
-      storage: {{ .Values.storage.configSize }}
+      storage: {{ .Values.storage.dataSize }}
 
 ---
 apiVersion: apps/v1
@@ -47,9 +47,12 @@ spec:
       {{- end }}
       {{- end }}
       volumes:
-      - name: config
+      - name: appdata
         persistentVolumeClaim:
-          claimName: {{ .Values.storage.configPvcName }}
+          claimName: {{ .Values.storage.appdataPvc }}
+      - name: data
+        persistentVolumeClaim:
+          claimName: {{ .Values.storage.dataPvcName }}
       - name: media
         persistentVolumeClaim:
           claimName: {{ .Values.storage.mediaPvc }}
@@ -105,8 +108,15 @@ spec:
           timeoutSeconds: 10
           failureThreshold: 6
         volumeMounts:
-        - name: config
+        - name: appdata
           mountPath: /config
+          subPath: {{ .Values.storage.configSubPath | quote }}
+        - name: data
+          mountPath: /config/data
+          subPath: data
+        - name: data
+          mountPath: /config/cache
+          subPath: cache
         - name: media
           mountPath: /data/movies
           subPath: {{ .Values.storage.moviesSubPath | quote }}
